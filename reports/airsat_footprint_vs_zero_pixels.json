@@ -1,0 +1,41 @@
+{
+  "raster_dimensions": [
+    20480,
+    24000
+  ],
+  "crs": "EPSG:4326",
+  "vendor_footprint_coordinates_lon_lat": [
+    [
+      36.984885,
+      -1.279723
+    ],
+    [
+      36.910735,
+      -1.266055
+    ],
+    [
+      36.892746,
+      -1.35792
+    ],
+    [
+      36.966536,
+      -1.373979
+    ]
+  ],
+  "total_pixels": 491520000,
+  "classification_counts": {
+    "nonzero_inside": 352862951,
+    "zero_inside": 3953528,
+    "nonzero_outside": 3384982,
+    "zero_outside": 131318539
+  },
+  "classification_percentages": {
+    "nonzero_inside": 71.7902,
+    "zero_inside": 0.8043,
+    "nonzero_outside": 0.6887,
+    "zero_outside": 26.7168
+  },
+  "display_resolution": "20 x 20 source pixels per display cell",
+  "display_rule": "Majority class within each display cell",
+  "footprint_rasterization": "Pixel centre; all_touched=False"
+}

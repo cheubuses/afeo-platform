@@ -22,6 +22,7 @@ if str(SRC_PATH) not in sys.path:
 from eo.api import run_processing
 from eo.airsat.inspection import inspect_airsat05, validate_airsat05
 from eo.airsat.processor import process_airsat05
+from eo.storage.gcs import export_product_to_gcs
 
 
 
@@ -216,7 +217,7 @@ class AirsatProcessRequest(BaseModel):
 
     output_dir: str | None = Field(
         default=None,
-        description=("Optional output directory. If omitted, the processor creates a default scene/date directory."),
+        description=("Optional output root. The processor appends imagery/airsat/{product_id}/{acquisition_date}."),
     )
 
     metadata_file: str | None = Field(
@@ -259,6 +260,24 @@ class AirsatProcessRequest(BaseModel):
         "GTiff",
         "COG",
     ] = "COG"
+
+    export_to_gcs: bool = Field(
+        default=False,
+        description="Upload verified AIRSAT assets to Google Cloud Storage.",
+    )
+    gcs_bucket: str | None = Field(
+        default=None,
+        description="Destination GCS bucket. Required when export_to_gcs is true.",
+    )
+    gcs_prefix: str = Field(
+        default="imagery/airsat",
+        min_length=1,
+        description="GCS prefix before the product ID and acquisition date.",
+    )
+    gcs_project: str | None = Field(
+        default=None,
+        description="Optional Google Cloud project for Application Default Credentials.",
+    )
 
 
 @app.get("/health")
@@ -373,6 +392,12 @@ async def process_airsat(request: AirsatProcessRequest):
 
     if operation == "process":
 
+        if request.export_to_gcs and not request.gcs_bucket:
+            raise HTTPException(
+                status_code=422,
+                detail="gcs_bucket is required when export_to_gcs is true.",
+            )
+
         # Only expose functionality that the current processor
         # actually implements and has been tested to preserve.
         if request.product != "SAR_INTENSITY":
@@ -426,7 +451,51 @@ async def process_airsat(request: AirsatProcessRequest):
                 request.output_dir,
             )
 
+            if request.export_to_gcs:
+                try:
+                    cloud_export = await run_in_threadpool(
+                        export_product_to_gcs,
+                        result["output_directory"],
+                        request.gcs_bucket,
+                        request.gcs_prefix,
+                        project=request.gcs_project,
+                    )
+                except Exception as exc:
+                    assets = result.get("assets") or {}
+
+                    raise HTTPException(
+                        status_code=502,
+                        detail={
+                            "code": "GCS_EXPORT_FAILED",
+                            "status": "partial_success",
+                            "message": (
+                                "Local AIRSAT processing completed, "
+                                "but cloud export failed."
+                            ),
+                            "local_processing": {
+                                "status": result.get("status", "completed"),
+                                "product_id": result.get("product_id"),
+                                "acquisition_date": result.get(
+                                    "acquisition_date"
+                                ),
+                                "output_directory": result.get(
+                                    "output_directory"
+                                ),
+                                "manifest": assets.get("manifest"),
+                            },
+                            "cloud_export": {
+                                "status": "failed",
+                                "error": str(exc),
+                            },
+                        },
+                    ) from exc
+
+                result["cloud_export"] = cloud_export
+
             return result
+
+        except HTTPException:
+            raise
 
         except FileNotFoundError as exc:
             raise HTTPException(

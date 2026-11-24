@@ -27,6 +27,8 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "pydantic",
+    "google-cloud-storage>=3.0.0",
+    "google-crc32c>=1.7.0",
 ]
 
 [project.optional-dependencies]

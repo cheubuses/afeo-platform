@@ -481,22 +481,34 @@ def _create_map_cog(
     }
 
 
-def _airsat_scene_details(xml_path: Path) -> tuple[str, str]:
-    """Extract the full vendor product ID and acquisition date."""
+def _airsat_scene_details(
+    xml_path: Path,
+) -> tuple[str, str, str]:
+    """Extract the platform product ID, vendor ID and acquisition date."""
 
     import re
 
     xml_metadata = _xml_metadata(xml_path)
-    product_id = xml_metadata.get("Productid")
+    vendor_product_id = xml_metadata.get("Productid")
 
-    if not product_id:
+    if not vendor_product_id:
         raise ValueError(
             "Vendor XML does not contain Productid."
         )
 
+    product_match = re.match(
+        r"^(AS05)_[^_]+_[^_]+_(\d{6})_",
+        vendor_product_id,
+    )
+
+    if not product_match:
+        raise ValueError(
+            "Could not extract AIRSAT product ID from XML Productid."
+        )
+
     date_match = re.search(
         r"_(\d{14})_L2_",
-        product_id,
+        vendor_product_id,
     )
 
     if not date_match:
@@ -504,12 +516,16 @@ def _airsat_scene_details(xml_path: Path) -> tuple[str, str]:
             "Could not extract acquisition timestamp from XML Productid."
         )
 
+    product_id = (
+        f"{product_match.group(1)}_{product_match.group(2)}"
+    )
+
     timestamp = date_match.group(1)
     acquisition_date = (
         f"{timestamp[:4]}-{timestamp[4:6]}-{timestamp[6:8]}"
     )
 
-    return product_id, acquisition_date
+    return product_id, vendor_product_id, acquisition_date
 
 
 def process_airsat05(
@@ -538,21 +554,23 @@ def process_airsat05(
             f"Metadata XML not found: {xml_path}"
         )
 
-    scene_id, acquisition_date = _airsat_scene_details(xml_path)
+    product_id, vendor_product_id, acquisition_date = (
+        _airsat_scene_details(xml_path)
+    )
 
     if output_dir is None:
         project_root = Path(__file__).resolve().parents[3]
-
-        root = (
-            project_root
-            / "outputs"
-            / "imagery"
-            / "airsat"
-            / scene_id
-            / acquisition_date
-        )
+        output_root = project_root / "outputs"
     else:
-        root = Path(output_dir).expanduser().resolve()
+        output_root = Path(output_dir).expanduser().resolve()
+
+    root = (
+        output_root
+        / "imagery"
+        / "airsat"
+        / product_id
+        / acquisition_date
+    )
 
     source_dir = root / "source"
     cog_dir = root / "cog"
@@ -747,7 +765,8 @@ def process_airsat05(
         "source": "airsat",
         "satellite": "AIRSAT-05",
         "polarisation": "HH",
-        "product_id": scene_id,
+        "product_id": product_id,
+        "vendor_product_id": vendor_product_id,
         "acquisition_date": acquisition_date,
         "source_xml_metadata": xml_metadata,
         "asset_paths": {
@@ -957,7 +976,8 @@ def process_airsat05(
 
     manifest = {
         "manifest_version": "1.0",
-        "product_id": scene_id,
+        "product_id": product_id,
+        "vendor_product_id": vendor_product_id,
         "acquisition_date": acquisition_date,
         "source": "airsat",
         "platform": "AIRSAT-05",
@@ -976,7 +996,8 @@ def process_airsat05(
         "source": "airsat",
         "product": "SAR_INTENSITY",
         "polarisation": "HH",
-        "product_id": scene_id,
+        "product_id": product_id,
+        "vendor_product_id": vendor_product_id,
         "acquisition_date": acquisition_date,
         "output_directory": str(root),
         "technical_metadata": technical_metadata,

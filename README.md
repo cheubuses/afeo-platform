@@ -187,6 +187,44 @@ The currently implemented processing configuration is:
 - JPEG previews use a display-only intensity stretch and are not calibrated SAR products.
 - The raster extent and vendor scene footprint are retained separately and quantitatively compared.
 
+### 4.4 Google Cloud Storage export
+
+AIRSAT processing can optionally export verified product assets to Google Cloud Storage (GCS). Export is disabled by default, so local processing does not require GCS credentials.
+
+**Request parameters**
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `export_to_gcs` | `false` | Enable GCS export |
+| `gcs_bucket` | `null` | Destination bucket; required when export is enabled |
+| `gcs_prefix` | `imagery/airsat` | Prefix before the product ID and acquisition date |
+| `gcs_project` | `null` | Optional Google Cloud project for Application Default Credentials |
+
+The API uses Google Cloud Application Default Credentials (ADC). Configure ADC in the runtime environment with permission to create and read objects in the destination bucket.
+
+**Example request**
+
+    {
+      "input_file": "data/airsat05_sample.tiff",
+      "metadata_file": "data/airsat05_sample.xml",
+      "operation": "process",
+      "product": "SAR_INTENSITY",
+      "polarisation": "HH",
+      "speckle_filter": "none",
+      "output_format": "COG",
+      "export_to_gcs": true,
+      "gcs_bucket": "afrosat-imagery-prod",
+      "gcs_prefix": "imagery/airsat"
+    }
+
+**Cloud object layout**
+
+    gs://<bucket>/<prefix>/<product_id>/<acquisition_date>/
+
+The export contains the original TIFF and XML, scientific and map COGs, preview and thumbnail, normalized metadata, and GeoJSON footprint. The cloud manifest is published only after the required assets have been uploaded and verified.
+
+Existing identical objects can be reused. Conflicting objects are not overwritten.
+
 ## 5. FastAPI Interface
 
 The local service is available at:
@@ -208,7 +246,7 @@ http://127.0.0.1:8000/docs
 | `/health` | GET | Check API availability |
 | `/products` | GET | Retrieve registered sources and products |
 | `/process` | POST | Submit Sentinel-2 optical processing requests |
-| `/process/airsat` | POST | Inspect, validate or process AIRSAT SAR data |
+| `/process/airsat` | POST | Inspect, validate or process AIRSAT SAR data; optionally export to GCS |
 
 ### 5.2 Sentinel-2 request example
 

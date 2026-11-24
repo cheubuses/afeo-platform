@@ -24,3 +24,7 @@ rio-cogeo==5.4.2
 
 # Testing
 pytest==8.4.2
+
+# Google Cloud Storage export
+google-cloud-storage>=3.0.0
+google-crc32c>=1.7.0

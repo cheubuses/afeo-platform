@@ -1,0 +1,21 @@
+{
+  "total_pixels": 491520000,
+  "zero_pixels": 135272067,
+  "nonzero_pixels": 356247933,
+  "zero_inside_vendor_footprint": 3953528,
+  "zero_outside_vendor_footprint": 131318539,
+  "nonzero_inside_vendor_footprint": 352862951,
+  "nonzero_outside_vendor_footprint": 3384982,
+  "raster_width": 20480,
+  "raster_height": 24000,
+  "raster_crs": "EPSG:4326",
+  "raster_nodata": null,
+  "vendor_footprint_file": "outputs/imagery/airsat/AS05_006596/2026-10-28/metadata/footprint.geojson",
+  "vendor_footprint_pixel_rule": "Pixel centre inside vendor polygon; all_touched=False",
+  "zero_pixels_percent_of_total": 27.52117,
+  "nonzero_pixels_percent_of_total": 72.47883,
+  "zero_inside_vendor_footprint_percent_of_total": 0.80435,
+  "zero_outside_vendor_footprint_percent_of_total": 26.71683,
+  "nonzero_inside_vendor_footprint_percent_of_total": 71.79015,
+  "nonzero_outside_vendor_footprint_percent_of_total": 0.68868
+}

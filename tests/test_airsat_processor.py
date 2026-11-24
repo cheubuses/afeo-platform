@@ -1,6 +1,7 @@
 """Tests for AIRSAT-05 processor metadata and footprint generation."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -75,11 +76,25 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
         output_dir=output_dir,
     )
 
+    product_output_dir = (
+        output_dir
+        / "imagery"
+        / "airsat"
+        / "AS05_006596"
+        / "2026-10-28"
+    )
+
     assert result["status"] == "completed"
+    assert result["product_id"] == "AS05_006596"
+    assert result["vendor_product_id"] == (
+        "AS05_ABC_DEF_006596_20261028235248_L2_TEST"
+    )
+    assert Path(result["output_directory"]) == product_output_dir
+    assert product_output_dir.is_dir()
     assert result["validation"]["pixel_values_identical"] is True
 
-    preview_path = output_dir / "previews" / "sar_hh_preview.jpg"
-    thumbnail_path = output_dir / "previews" / "sar_hh_thumbnail.jpg"
+    preview_path = product_output_dir / "previews" / "sar_hh_preview.jpg"
+    thumbnail_path = product_output_dir / "previews" / "sar_hh_thumbnail.jpg"
 
     with Image.open(preview_path) as preview:
         assert preview.format == "JPEG"
@@ -94,11 +109,11 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
 
 
     metadata = json.loads(
-        (output_dir / "metadata" / "metadata.json").read_text()
+        (product_output_dir / "metadata" / "metadata.json").read_text()
     )
 
     footprint = json.loads(
-        (output_dir / "metadata" / "footprint.geojson").read_text()
+        (product_output_dir / "metadata" / "footprint.geojson").read_text()
     )
 
     assert len(footprint["features"]) == 2
@@ -127,7 +142,8 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
 
     assert metadata["source"] == "airsat"
     assert metadata["satellite"] == "AIRSAT-05"
-    assert metadata["product_id"] == (
+    assert metadata["product_id"] == "AS05_006596"
+    assert metadata["vendor_product_id"] == (
         "AS05_ABC_DEF_006596_20261028235248_L2_TEST"
     )
     assert metadata["acquisition_date"] == "2026-10-28"
@@ -206,12 +222,12 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
     with rasterio.open(raster_path) as original:
         original_pixels = original.read(1)
 
-    with rasterio.open(output_dir / "cog" / "sar_hh_cog.tif") as cog:
+    with rasterio.open(product_output_dir / "cog" / "sar_hh_cog.tif") as cog:
         cog_pixels = cog.read(1)
 
     np.testing.assert_array_equal(original_pixels, cog_pixels)
 
-    map_cog_path = output_dir / "cog" / "sar_hh_map_cog.tif"
+    map_cog_path = product_output_dir / "cog" / "sar_hh_map_cog.tif"
 
     with rasterio.open(map_cog_path) as map_cog:
         map_pixels = map_cog.read(1)
@@ -231,9 +247,14 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
     )
 
     manifest = json.loads(
-        (output_dir / "manifest.json").read_text()
+        (product_output_dir / "manifest.json").read_text()
     )
 
+    assert manifest["product_id"] == "AS05_006596"
+    assert manifest["vendor_product_id"] == (
+        "AS05_ABC_DEF_006596_20261028235248_L2_TEST"
+    )
+    assert manifest["acquisition_date"] == "2026-10-28"
     assert manifest["assets"]["sar_hh_map_cog"] == (
         "cog/sar_hh_map_cog.tif"
     )
