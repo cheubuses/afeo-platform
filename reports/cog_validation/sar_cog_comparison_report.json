@@ -1,6 +1,6 @@
 {
-  "original_file": "imagery/tivion/AS05_006596/2026-10-28/source/original.tiff",
-  "processed_file": "imagery/tivion/AS05_006596/2026-10-28/processed/sar_hh_cog.tif",
+  "original_file": "imagery/airsat/AS05_006596/2026-10-28/source/original.tiff",
+  "processed_file": "imagery/airsat/AS05_006596/2026-10-28/cog/sar_hh_cog.tif",
   "checks": {
     "dimensions_preserved": true,
     "crs_preserved": true,

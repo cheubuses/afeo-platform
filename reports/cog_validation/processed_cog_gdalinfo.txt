@@ -1,5 +1,5 @@
 Driver: GTiff/GeoTIFF
-Files: imagery/tivion/AS05_006596/2026-10-28/processed/sar_hh_cog.tif
+Files: imagery/airsat/AS05_006596/2026-10-28/cog/sar_hh_cog.tif
 Size is 20480, 24000
 Coordinate System is:
 GEOGCRS["WGS 84",

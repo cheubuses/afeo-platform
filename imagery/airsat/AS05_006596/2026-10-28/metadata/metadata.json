@@ -1,9 +1,11 @@
 {
   "record_type": "AIRSAT-05 SAR product",
-  "generated_utc": "2026-11-02T20:08:43.539816+00:00",
-  "source": "TIVION",
+  "generated_utc": "2026-11-24T09:15:40.480622+00:00",
+  "source": "airsat",
   "satellite": "AIRSAT-05",
   "polarisation": "HH",
+  "product_id": "AS05_006596",
+  "vendor_product_id": "AS05_FDJ_GFJS_006596_E36.9_S1.3_20261028191626_L2_HH_02_001",
   "acquisition_date": "2026-10-28",
   "source_xml_metadata": {
     "segmentID": "AS05_006596_20261028235248_FDJ0731_SAR0_CH_C_HH_02",
@@ -161,6 +163,17 @@
     "r3": "0",
     "r4": "0"
   },
+  "asset_paths": {
+    "source_original": "source/original.tiff",
+    "source_metadata_xml": "source/original.meta.xml",
+    "sar_hh_cog": "cog/sar_hh_cog.tif",
+    "sar_hh_map_cog": "cog/sar_hh_map_cog.tif",
+    "sar_hh_preview": "previews/sar_hh_preview.jpg",
+    "sar_hh_thumbnail": "previews/sar_hh_thumbnail.jpg",
+    "metadata": "metadata/metadata.json",
+    "footprint": "metadata/footprint.geojson",
+    "manifest": "manifest.json"
+  },
   "raster": {
     "filename": "airsat05_sample.tiff",
     "width": 20480,
@@ -226,6 +239,25 @@
       64
     ]
   },
+  "map_cog": {
+    "created": true,
+    "format": "Cloud Optimized GeoTIFF",
+    "mask_type": "Internal TIFF validity mask",
+    "transparency_rule": "Source pixel value equal to zero is transparent",
+    "scientific_nodata_assignment": false,
+    "structural_checks": {
+      "dimensions_match": true,
+      "band_count_matches": true,
+      "crs_matches": true,
+      "transform_matches": true,
+      "dtype_matches": true,
+      "nodata_matches": true
+    },
+    "pixel_values_identical": true,
+    "internal_mask_validated": true,
+    "transparent_pixels": 135272067,
+    "opaque_pixels": 356247933
+  },
   "preview": {
     "method": "2nd-98th percentile linear display stretch",
     "minimum": 19.0,
@@ -238,18 +270,88 @@
       437,
       512
     ],
-    "note": "Display-only JPEGs. They do not represent calibrated backscatter values."
+    "format": "JPEG RGB",
+    "background": {
+      "rule": "Vendor-confirmed zero-valued background pixels are rendered black",
+      "background_colour": "black",
+      "source_pixel_values_modified": false,
+      "scientific_nodata_assignment": false
+    },
+    "note": "Display-only JPEG previews. Zero-valued background pixels are rendered black. The source raster and scientific COG pixel values are not modified."
+  },
+  "spatial_resolution": {
+    "nominal_resolution_xml_value": 0.135346,
+    "nominal_resolution_xml_interpretation": "Meaning not independently established. Do not interpret this value as ground resolution.",
+    "vendor_confirmed_nominal_spatial_resolution_m": 0.5,
+    "output_pixel_spacing_m": {
+      "width": 0.5025935,
+      "height": 0.5025935
+    }
+  },
+  "georeferencing": {
+    "product_level": "L2",
+    "product_level_description": "L2 GEC (Geocoded Ellipsoid Corrected)",
+    "correction_level": "GEC (Geocoded Ellipsoid Corrected)",
+    "terrain_correction_applied": false,
+    "xml_project_model": "UTM",
+    "output_crs": "EPSG:4326",
+    "output_grid": "Geographic longitude/latitude grid (EPSG:4326), preserved from the supplied TIFF. No reprojection or UTM zone assignment is performed by this processor.",
+    "description": "Vendor-confirmed systematic geometric correction with ellipsoid correction; not terrain corrected."
+  },
+  "radiometry": {
+    "stored_values": "SAR amplitude values, linearly quantized digital numbers",
+    "units": "DN",
+    "value_scale": "Linear, not decibels (dB)",
+    "calibration_constant_xml": "0",
+    "calibration_constant_unit": "dB",
+    "calibration_constant_confirmation": "The XML reports 0 dB. Its calibration meaning and validity remain subject to vendor confirmation.",
+    "radiometric_model_xml": "0",
+    "backscatter_coefficient_calibration": "Not established as calibrated sigma0, gamma0 or beta0.",
+    "sigma0_available": false,
+    "gamma0_available": false,
+    "beta0_available": false
+  },
+  "radiometric_corrections": {
+    "receiver_settable_gain": {
+      "xml_value": "1",
+      "xml_flag_enabled": true
+    },
+    "processor_gain_correction": {
+      "xml_value": "1",
+      "xml_flag_enabled": true
+    },
+    "range_antenna_pattern_correction": {
+      "xml_field": "ElevationPatternCorrection",
+      "xml_value": "1",
+      "xml_flag_enabled": true
+    },
+    "azimuth_antenna_pattern_correction": {
+      "xml_field": "AmuthPatternCorrection",
+      "xml_value": "1",
+      "xml_flag_enabled": true
+    },
+    "interpretation": "These are vendor XML flags. A value of 1 is reported as enabled; the processor does not independently recalculate or verify these corrections."
+  },
+  "limitations": [
+    "The product is L2 GEC (Geocoded Ellipsoid Corrected), not terrain corrected (GTC).",
+    "Stored pixel values are linearly quantized SAR amplitude digital numbers (DN), not decibels (dB).",
+    "Calibrated sigma0, gamma0 and beta0 backscatter coefficients have not been established for this product.",
+    "The scientific COG preserves source raster pixel values and does not apply additional radiometric calibration.",
+    "Zero-valued pixels are retained in the scientific product. The separate map COG uses an internal display mask that treats zero-valued pixels as transparent; this is not a scientific NoData assignment."
+  ],
+  "footprint_information": {
+    "raster_extent_available": true,
+    "vendor_scene_footprint_available": true,
+    "boundary_validation": "quantitatively_compared",
+    "used_as_nodata_mask": false
   },
   "scientific_interpretation": {
     "stored_pixel_values": "Original stored digital numbers.",
-    "radiometric_calibration": "Not independently verified",
-    "terrain_correction": "Not independently verified",
-    "zero_values": "Preserved. Zero is not assumed to mean NoData.",
-    "display_values": "JPEGs use a display-only percentile stretch."
-  },
-  "limitations": [
-    "L2 product level alone does not establish radiometric calibration or terrain correction.",
-    "Vendor documentation is required to establish the physical meaning of the stored pixel values.",
-    "COG creation is a lossless format conversion, not additional SAR calibration."
-  ]
+    "radiometric_calibration": "Stored values are linearly quantized amplitude DN. Calibration to sigma0, gamma0 or beta0 is not established.",
+    "terrain_correction": "Vendor identifies the product as L2 GEC. Terrain correction has not been applied.",
+    "zero_values": "Preserved unchanged in the scientific COG. Vendor confirms zero-valued pixels are background outside valid imaging coverage. The separate map COG uses an internal mask to mark these pixels invalid for display; no scientific NoData is assigned.",
+    "footprint": "Raster extent and vendor scene footprint are retained separately and quantitatively compared. Comparison metrics are recorded in footprint.geojson; no arbitrary pass/fail threshold is applied.",
+    "display_values": "RGB JPEG previews use a display-only percentile stretch. Zero-valued background pixels are rendered black; scientific raster values are unchanged.",
+    "map_cog": "The separate map COG preserves SAR DN values and uses an internal TIFF mask to mark vendor-confirmed zero-valued background pixels invalid for display. This is not a scientific NoData assignment."
+  }
 }

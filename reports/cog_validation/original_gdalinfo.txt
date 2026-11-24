@@ -1,5 +1,5 @@
 Driver: GTiff/GeoTIFF
-Files: imagery/tivion/AS05_006596/2026-10-28/source/original.tiff
+Files: imagery/airsat/AS05_006596/2026-10-28/source/original.tiff
 Size is 20480, 24000
 Coordinate System is:
 GEOGCRS["WGS 84",

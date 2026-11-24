@@ -1,9 +1,9 @@
 {
-  "description":"imagery/tivion/AS05_006596/2026-10-28/processed/sar_hh_cog.tif",
+  "description":"imagery/airsat/AS05_006596/2026-10-28/cog/sar_hh_cog.tif",
   "driverShortName":"GTiff",
   "driverLongName":"GeoTIFF",
   "files":[
-    "imagery/tivion/AS05_006596/2026-10-28/processed/sar_hh_cog.tif"
+    "imagery/airsat/AS05_006596/2026-10-28/cog/sar_hh_cog.tif"
   ],
   "size":[
     20480,

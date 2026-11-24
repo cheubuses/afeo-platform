@@ -1,0 +1,102 @@
+{
+  "type": "FeatureCollection",
+  "footprint_comparison": {
+    "comparison_method": "WGS84 geodesic area; local azimuthal-equidistant boundary distance",
+    "coordinate_reference_system": "EPSG:4326",
+    "raster_area_m2": 121255609.362,
+    "vendor_footprint_area_m2": 88033195.145,
+    "intersection_area_m2": 88024926.817,
+    "union_area_m2": 121263860.405,
+    "symmetric_difference_area_m2": 33238933.588,
+    "intersection_over_union": 0.7258958,
+    "intersection_over_union_percent": 72.5896,
+    "symmetric_difference_percent_of_union": 27.4104,
+    "boundary_hausdorff_distance_m": 1960.84,
+    "raster_bounds": {
+      "left": 36.89305664883051,
+      "bottom": -1.3738716687050883,
+      "right": 36.98451146483555,
+      "top": -1.2661303983690733
+    },
+    "vendor_footprint_bounds": {
+      "left": 36.892746,
+      "bottom": -1.373979,
+      "right": 36.984885,
+      "top": -1.266055
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "geometry_role": "raster_extent",
+        "source": "GeoTIFF georeferenced bounds",
+        "crs": "EPSG:4326"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              36.89305664883051,
+              -1.2661303983690733
+            ],
+            [
+              36.98451146483555,
+              -1.2661303983690733
+            ],
+            [
+              36.98451146483555,
+              -1.3738716687050883
+            ],
+            [
+              36.89305664883051,
+              -1.3738716687050883
+            ],
+            [
+              36.89305664883051,
+              -1.2661303983690733
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "geometry_role": "vendor_scene_footprint",
+        "source": "AIRSAT-05 vendor XML corner coordinates",
+        "crs": "EPSG:4326",
+        "validation_status": "quantitatively_compared",
+        "used_as_nodata_mask": false
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              36.984885,
+              -1.279723
+            ],
+            [
+              36.910735,
+              -1.266055
+            ],
+            [
+              36.892746,
+              -1.35792
+            ],
+            [
+              36.966536,
+              -1.373979
+            ],
+            [
+              36.984885,
+              -1.279723
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 {
-  "description":"imagery/tivion/AS05_006596/2026-10-28/source/original.tiff",
+  "description":"imagery/airsat/AS05_006596/2026-10-28/source/original.tiff",
   "driverShortName":"GTiff",
   "driverLongName":"GeoTIFF",
   "files":[
-    "imagery/tivion/AS05_006596/2026-10-28/source/original.tiff"
+    "imagery/airsat/AS05_006596/2026-10-28/source/original.tiff"
   ],
   "size":[
     20480,

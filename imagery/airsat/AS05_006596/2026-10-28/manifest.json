@@ -1,0 +1,40 @@
+{
+  "manifest_version": "1.0",
+  "product_id": "AS05_006596",
+  "vendor_product_id": "AS05_FDJ_GFJS_006596_E36.9_S1.3_20261028191626_L2_HH_02_001",
+  "acquisition_date": "2026-10-28",
+  "source": "airsat",
+  "platform": "AIRSAT-05",
+  "polarisation": "HH",
+  "assets": {
+    "source_original": "source/original.tiff",
+    "source_metadata_xml": "source/original.meta.xml",
+    "sar_hh_cog": "cog/sar_hh_cog.tif",
+    "sar_hh_map_cog": "cog/sar_hh_map_cog.tif",
+    "sar_hh_preview": "previews/sar_hh_preview.jpg",
+    "sar_hh_thumbnail": "previews/sar_hh_thumbnail.jpg",
+    "metadata": "metadata/metadata.json",
+    "footprint": "metadata/footprint.geojson"
+  },
+  "asset_sizes_bytes": {
+    "source_original": 983232366,
+    "source_metadata_xml": 12817,
+    "sar_hh_cog": 527378174,
+    "sar_hh_map_cog": 538990491,
+    "sar_hh_preview": 2021683,
+    "sar_hh_thumbnail": 74705,
+    "metadata": 12714,
+    "footprint": 2523
+  },
+  "checksums_sha256": {
+    "source_original": "8750eaddbf68664cd61960d5ea9bce143c97fc0b6e3d884875266a94a6285114",
+    "source_metadata_xml": "58881e0e91ad821b560c1d224fe76e24dfcf947d79eeda3bdeaaa34d8ca77d1f",
+    "sar_hh_cog": "487ce3b67ea8b642595804acd23e4c6318be46c6f7ea3f6631cd6b71a80b6bd3",
+    "sar_hh_map_cog": "c974b45c8660105d45f984cd1fa3aeb9adc851eaed7ffe23e1960b7c7c5525c2",
+    "sar_hh_preview": "8108eb47214872f7636ded29bc4f8127f0b5e8c4decc38578914afc9b1472546",
+    "sar_hh_thumbnail": "e68b25b8d7120ef88615a89cc86196913f49ba382bad3f513cf10c504c65c843",
+    "metadata": "14cc76888042bf5e1a4d4ed15450c949398c14db1048bb9e7af07f53520b4f31",
+    "footprint": "aa0174266ce4ae2b681c2f123466a360e9a034e78ea4a73d819f101cbbc90a56"
+  },
+  "generated_utc": "2026-11-24T09:15:40.480622+00:00"
+}
