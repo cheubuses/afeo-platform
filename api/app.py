@@ -217,7 +217,7 @@ class AirsatProcessRequest(BaseModel):
 
     output_dir: str | None = Field(
         default=None,
-        description=("Optional output root. The processor appends imagery/airsat/{product_id}/{acquisition_date}."),
+        description=("Optional output root or canonical AIRSAT product directory. The canonical imagery/airsat/{product_id}/{acquisition_date} path is appended only when not already present."),
     )
 
     metadata_file: str | None = Field(

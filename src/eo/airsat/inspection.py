@@ -388,6 +388,7 @@ def validate_airsat05(
 
         checks.append({
             "name": "tiff_bounds_match_xml_footprint",
+            "comparison_type": "axis_aligned_bounds",
             "passed": bounds_match,
             "tolerance_m": 1.0,
             "maximum_edge_difference_m": round(max_difference_m, 3),
@@ -411,25 +412,34 @@ def validate_airsat05(
             "The XML does not contain all four valid footprint corners."
         )
 
-    # 5. Compare the declared projection model with the TIFF CRS.
+    # 5. Report the XML projection-model declaration separately from
+    # the CRS actually declared by the GeoTIFF.
     projection_model = metadata.get("projection_model")
     projection_note = None
+    projection_status = "not_comparable"
 
-    if (
-        projection_model
-        and crs
-        and projection_model.upper() == "UTM"
-        and "4326" in crs
-    ):
-        projection_note = (
-            "XML declares UTM, but the TIFF declares EPSG:4326. "
-            "Confirm the vendor's intended georeferencing convention."
-        )
-        warnings.append(projection_note)
+    if projection_model and crs:
+        if (
+            projection_model.strip().upper() == "UTM"
+            and "4326" in crs
+        ):
+            projection_status = "unresolved"
+            projection_note = (
+                "XML declares ProjectModel=UTM, while the GeoTIFF "
+                "declares EPSG:4326. The XML field does not identify "
+                "a UTM zone or provide projected coordinates. "
+                "This is an unresolved metadata discrepancy, not "
+                "proof that the GeoTIFF georeferencing is incorrect. "
+                "Confirm the intended convention with the vendor."
+            )
+            warnings.append(projection_note)
+        else:
+            projection_status = "declared_values_do_not_trigger_known_discrepancy"
 
     checks.append({
         "name": "projection_model_consistency",
-        "passed": projection_note is None,
+        "passed": projection_status not in {"unresolved", "not_comparable"},
+        "status": projection_status,
         "xml_projection_model": projection_model,
         "tiff_crs": crs,
         "note": projection_note,

@@ -5,19 +5,26 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import pytest
 from rasterio.transform import from_origin
 from PIL import Image
 
 from eo.airsat.processor import process_airsat05
 
 
-def test_airsat05_metadata_and_two_part_footprint(tmp_path):
+@pytest.mark.parametrize("canonical_output_dir", [False, True])
+def test_airsat05_metadata_and_two_part_footprint(
+    tmp_path, canonical_output_dir
+):
     raster_path = tmp_path / "source.tif"
     xml_path = tmp_path / "source.xml"
     output_dir = tmp_path / "output"
 
     data = np.arange(1, 101, dtype=np.uint16).reshape(10, 10)
-    data[0, :] = 0  # Simulate background pixels for transparency testing.
+    data[0, :] = 0  # Entire row of peripheral background.
+    data[1:4, 0:2] = 0  # Background connected to the left edge.
+    data[1:4, 8:10] = 0  # Background connected to the right edge.
+    data[5, 5] = 0  # Internal zero must remain valid.
 
     with rasterio.open(
         raster_path,
@@ -70,18 +77,21 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
         encoding="utf-8",
     )
 
-    result = process_airsat05(
-        input_file=raster_path,
-        metadata_file=xml_path,
-        output_dir=output_dir,
-    )
-
     product_output_dir = (
         output_dir
         / "imagery"
         / "airsat"
         / "AS05_006596"
         / "2026-10-28"
+    )
+
+    if canonical_output_dir:
+        output_dir = product_output_dir
+
+    result = process_airsat05(
+        input_file=raster_path,
+        metadata_file=xml_path,
+        output_dir=output_dir,
     )
 
     assert result["status"] == "completed"
@@ -208,12 +218,30 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
     footprint_info = metadata["footprint_information"]
     assert footprint_info["used_as_nodata_mask"] is False
     assert footprint_info["boundary_validation"] == (
-        "quantitatively_compared"
+        "compared_with_raster_extent_not_independently_verified"
+    )
+    assert footprint_info["geometries_represent_different_definitions"] is True
+    assert footprint_info["provisional_display_geometry"] == (
+        "vendor_scene_footprint"
+    )
+    assert footprint_info["conservative_spatial_search_geometry"] == (
+        "raster_extent"
     )
 
     zero_values = metadata["scientific_interpretation"]["zero_values"]
-    assert "background outside" in zero_values
-    assert "no scientific NoData is assigned" in zero_values
+
+    assert "preserved unchanged" in zero_values
+    assert "Peripheral zero-filled background" in zero_values
+    assert "left or right raster boundary" in zero_values
+    assert "Internal zero values remain valid" in zero_values
+    assert "not an independent vendor pixel mask" in zero_values
+    assert "scientific NoData assignment" in zero_values
+
+    map_cog_description = metadata["scientific_interpretation"]["map_cog"]
+
+    assert "left or right raster boundary" in map_cog_description
+    assert "internal zero values remain valid" in map_cog_description
+    assert "image-derived display classification" in map_cog_description
 
     display_values = metadata["scientific_interpretation"]["display_values"]
     assert "RGB JPEG previews" in display_values
@@ -237,11 +265,25 @@ def test_airsat05_metadata_and_two_part_footprint(tmp_path):
         assert map_cog.crs.to_epsg() == 4326
         np.testing.assert_array_equal(original_pixels, map_pixels)
 
-        assert np.all(map_mask[original_pixels == 0] == 0)
-        assert np.all(map_mask[original_pixels != 0] == 255)
+        expected_mask = np.full(
+            original_pixels.shape,
+            255,
+            dtype=np.uint8,
+        )
+        expected_mask[0, :] = 0
+        expected_mask[1:4, 0:2] = 0
+        expected_mask[1:4, 8:10] = 0
+
+        np.testing.assert_array_equal(map_mask, expected_mask)
+        assert map_mask[5, 5] == 255
+        assert map_pixels[5, 5] == 0
 
     assert metadata["map_cog"]["pixel_values_identical"] is True
     assert metadata["map_cog"]["internal_mask_validated"] is True
+    assert metadata["map_cog"]["transparent_pixels"] == 22
+    assert metadata["map_cog"]["opaque_pixels"] == 78
+    assert metadata["map_cog"]["internal_zero_values_preserved"] is True
+    assert metadata["map_cog"]["internal_zero_pixels"] == 1
     assert metadata["asset_paths"]["sar_hh_map_cog"] == (
         "cog/sar_hh_map_cog.tif"
     )

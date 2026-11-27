@@ -1,6 +1,6 @@
 # AFROSAT Earth Observation Processing Platform
 
-## Technical Documentation — 20 November 2026
+## Technical Documentation — 27 November 2026
 
 ## 1. Project Overview
 AFROSAT is a Python-based Earth Observation (EO) processing platform for accessing, processing, validating and managing satellite imagery from multiple sources.
@@ -147,12 +147,12 @@ The processing operation:
 2. Extracts the full vendor product identifier and acquisition date.
 3. Preserves copies of the original TIFF and XML.
 4. Generates a scientific COG while preserving source pixel values.
-5. Generates a map COG with an internal validity mask for zero-valued background pixels.
+5. Generates a map COG with an internal display mask for zero-valued runs connected to the left or right raster boundary; internal zero values remain valid.
 6. Creates a display-stretched JPEG preview and thumbnail.
 7. Creates normalized technical metadata and a GeoJSON footprint.
 8. Generates a manifest containing asset paths, file sizes and SHA-256 checksums.
 9. Validates COG structure, pixel values and the map COG validity mask.
-10. Quantitatively compares the raster extent with the vendor scene footprint.
+10. Compares the GeoTIFF's axis-aligned bounds with the rotated candidate scene polygon extracted from the vendor XML; this comparison is not independent footprint validation.
 
 ### 4.3 Technical characteristics and limitations
 
@@ -182,10 +182,10 @@ The currently implemented processing configuration is:
 
 **Background pixels, previews and footprints**
 
-- Vendor-confirmed zero-valued background pixels are marked invalid in the map COG's internal validity mask.
+- Zero-valued runs connected to the left or right raster boundary are marked invalid in the map COG's internal display mask. This is an image-derived display classification, not a vendor-confirmed pixel mask.
 - This mask does not change scientific COG pixel values or assign a scientific NoData value.
 - JPEG previews use a display-only intensity stretch and are not calibrated SAR products.
-- The raster extent and vendor scene footprint are retained separately and quantitatively compared.
+- The GeoTIFF raster extent and XML-derived candidate scene polygon are retained separately. They represent an axis-aligned raster envelope and a rotated scene-corner polygon, respectively. The XML-derived polygon has not been independently verified with the vendor.
 
 ### 4.4 Google Cloud Storage export
 
@@ -333,7 +333,6 @@ The SAR endpoint requires an input TIFF and its associated XML metadata file.
   "product": "SAR_INTENSITY",
   "polarisation": "HH",
   "speckle_filter": "none",
-  "georeferencing": "inspect",
   "output_format": "COG"
 }
 ```
@@ -441,7 +440,7 @@ outputs/imagery/airsat/{product_id}/{acquisition_date}/
     └── footprint.geojson
 ```
 
-The scientific COG preserves source pixel values. The map COG uses an internal validity mask for zero-valued background pixels. The manifest records asset paths, file sizes, SHA-256 checksums and generation time.
+The scientific COG preserves source pixel values. The map COG uses an image-derived internal display mask for zero-valued runs connected to the left or right raster boundary; internal zero values remain valid. Neither the raster extent nor the XML-derived candidate polygon is used as a scientific pixel mask. The manifest records asset paths, file sizes, SHA-256 checksums and generation time.
 
 ## 7. Installation and Usage
 
@@ -500,7 +499,7 @@ Quality assurance is performed at both the processing and output levels.
 
 - TIFF and XML dimension consistency.
 - CRS and affine transform checks.
-- Raster bounds compared with the XML footprint.
+- Raster bounds compared with the XML-derived candidate scene polygon; this comparison does not independently verify either geometry.
 - Geographic coordinate range checks.
 - Source NoData preservation and map COG validity-mask checks.
 - COG structure inspection.
@@ -540,6 +539,8 @@ eo-platform/
 │       │   ├── processor.py
 │       │   ├── inspection.py
 │       │   └── footprint.py
+│       ├── storage/
+│       │   └── gcs.py
 │       └── ...
 ├── notebooks/
 │   └── aoi_test.py
@@ -563,6 +564,7 @@ The main responsibilities are:
 | `src/eo/airsat/processor.py` | SAR COG conversion and asset generation |
 | `src/eo/airsat/inspection.py` | SAR inspection and geospatial validation |
 | `src/eo/airsat/footprint.py` | Raster and vendor footprint comparison metrics |
+| `src/eo/storage/gcs.py` | Verified Google Cloud Storage export |
 | `tests/` | Automated tests |
 
 ## 11. Current Limitations and Development Priorities

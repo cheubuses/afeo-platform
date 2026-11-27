@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import rasterio
+from rasterio.windows import Window
 
 from PIL import Image
 from rasterio.enums import Resampling
@@ -217,8 +218,9 @@ def _create_previews(
         "format": "JPEG RGB",
         "background": {
             "rule": (
-                "Vendor-confirmed zero-valued background pixels "
-                "are rendered black"
+                "Zero-valued pixels are rendered black in the "
+                "display preview; this is not a vendor-confirmed "
+                "pixel classification"
             ),
             "background_colour": "black",
             "source_pixel_values_modified": False,
@@ -303,15 +305,46 @@ def _verify_cog(
 
 
 
+def _boundary_background_mask(data: np.ndarray) -> np.ndarray:
+    """Mask zero-valued runs connected to either raster-row boundary.
+
+    Internal zero-valued pixels remain valid. Entirely zero-valued rows
+    are classified as background.
+    """
+    if data.ndim != 2:
+        raise ValueError("Boundary background masking requires a 2D array.")
+
+    nonzero = data != 0
+    has_nonzero = np.any(nonzero, axis=1)
+
+    first_nonzero = np.argmax(nonzero, axis=1)
+    last_nonzero = data.shape[1] - 1 - np.argmax(
+        nonzero[:, ::-1],
+        axis=1,
+    )
+
+    columns = np.arange(data.shape[1])[None, :]
+    outside_scene = (
+        (columns < first_nonzero[:, None])
+        | (columns > last_nonzero[:, None])
+        | (~has_nonzero[:, None])
+    )
+
+    background = (data == 0) & outside_scene
+    return np.where(background, 0, 255).astype(np.uint8)
+
+
 def _create_map_cog(
     source_path: Path,
     map_cog_path: Path,
 ) -> dict[str, Any]:
-    """Create a visualization COG with an internal zero-value mask.
+    """Create a visualization COG with a boundary-background mask.
 
     The source pixel values are preserved. The internal TIFF mask
-    marks vendor-confirmed background pixels as invalid for display. It does not
-    assign scientific NoData or alter pixel values.
+    marks zero-valued runs connected to the left or right raster boundary
+    as invalid for display. Internal zero values remain valid. This
+    image-derived display mask does not assign scientific NoData or alter
+    source pixel values.
     """
 
     temporary_path = map_cog_path.with_name(
@@ -340,7 +373,23 @@ def _create_map_cog(
                     "w",
                     **profile,
                 ) as dst:
-                    for _, window in dst.block_windows(1):
+                    # Classify complete raster rows, not individual
+                    # tiles, because background is defined by the
+                    # actual left and right raster boundaries.
+                    chunk_rows = 256
+
+                    for row_start in range(0, src.height, chunk_rows):
+                        row_count = min(
+                            chunk_rows,
+                            src.height - row_start,
+                        )
+                        window = Window(
+                            0,
+                            row_start,
+                            src.width,
+                            row_count,
+                        )
+
                         data = src.read(1, window=window)
 
                         dst.write(
@@ -349,11 +398,7 @@ def _create_map_cog(
                             window=window,
                         )
 
-                        valid_mask = np.where(
-                            data != 0,
-                            255,
-                            0,
-                        ).astype(np.uint8)
+                        valid_mask = _boundary_background_mask(data)
 
                         dst.write_mask(
                             valid_mask,
@@ -410,8 +455,24 @@ def _create_map_cog(
         mask_matches = True
         transparent_pixels = 0
         opaque_pixels = 0
+        internal_zero_pixels = 0
 
-        for _, window in original.block_windows(1):
+        # Validation must use complete rows for the same reason as
+        # mask generation: tile edges are not raster boundaries.
+        chunk_rows = 256
+
+        for row_start in range(0, original.height, chunk_rows):
+            row_count = min(
+                chunk_rows,
+                original.height - row_start,
+            )
+            window = Window(
+                0,
+                row_start,
+                original.width,
+                row_count,
+            )
+
             original_data = original.read(
                 1,
                 window=window,
@@ -435,11 +496,7 @@ def _create_map_cog(
                 pixels_match = False
                 break
 
-            expected_mask = np.where(
-                original_data != 0,
-                255,
-                0,
-            ).astype(np.uint8)
+            expected_mask = _boundary_background_mask(original_data)
 
             if not np.array_equal(
                 expected_mask,
@@ -456,6 +513,12 @@ def _create_map_cog(
                 np.count_nonzero(mapped_mask == 255)
             )
 
+            internal_zero_pixels += int(
+                np.count_nonzero(
+                    (original_data == 0) & (expected_mask == 255)
+                )
+            )
+
         if not pixels_match:
             raise RuntimeError(
                 "Map COG pixel values differ from the source."
@@ -464,20 +527,30 @@ def _create_map_cog(
         if not mask_matches:
             raise RuntimeError(
                 "Map COG internal mask does not match "
-                "the zero-value transparency rule."
+                "the raster-boundary background rule."
             )
 
     return {
         "created": True,
         "format": "Cloud Optimized GeoTIFF",
         "mask_type": "Internal TIFF validity mask",
-        "transparency_rule": "Source pixel value equal to zero is transparent",
+        "transparency_rule": (
+            "Only zero-valued runs connected to the left or right "
+            "raster boundary are transparent; internal zero values "
+            "remain valid."
+        ),
+        "background_classification": (
+            "Raster-boundary-connected zero runs; image-derived "
+            "display classification, not an independent vendor pixel mask."
+        ),
         "scientific_nodata_assignment": False,
         "structural_checks": structural_checks,
         "pixel_values_identical": pixels_match,
         "internal_mask_validated": mask_matches,
         "transparent_pixels": transparent_pixels,
         "opaque_pixels": opaque_pixels,
+        "internal_zero_values_preserved": pixels_match and mask_matches,
+        "internal_zero_pixels": internal_zero_pixels,
     }
 
 
@@ -564,13 +637,21 @@ def process_airsat05(
     else:
         output_root = Path(output_dir).expanduser().resolve()
 
-    root = (
-        output_root
-        / "imagery"
+    product_relative_path = (
+        Path("imagery")
         / "airsat"
         / product_id
         / acquisition_date
     )
+
+    # Accept either a general output root or an already canonical
+    # AIRSAT product directory. Never append the product path twice.
+    if output_root.parts[-len(product_relative_path.parts):] == (
+        product_relative_path.parts
+    ):
+        root = output_root
+    else:
+        root = output_root / product_relative_path
 
     source_dir = root / "source"
     cog_dir = root / "cog"
@@ -726,8 +807,11 @@ def process_airsat05(
                 "type": "Feature",
                 "properties": {
                     "geometry_role": "raster_extent",
+                    "geometry_definition": "geotiff_axis_aligned_bounds",
                     "source": "GeoTIFF georeferenced bounds",
+                    "provenance_status": "derived_from_raster_georeferencing",
                     "crs": "EPSG:4326",
+                    "used_as_nodata_mask": False,
                 },
                 "geometry": {
                     "type": "Polygon",
@@ -738,9 +822,11 @@ def process_airsat05(
                 "type": "Feature",
                 "properties": {
                     "geometry_role": "vendor_scene_footprint",
+                    "geometry_definition": "xml_derived_rotated_scene_corner_polygon",
                     "source": "AIRSAT-05 vendor XML corner coordinates",
+                    "provenance_status": "xml_derived_candidate_not_independently_verified",
                     "crs": "EPSG:4326",
-                    "validation_status": "quantitatively_compared",
+                    "validation_status": "compared_with_raster_extent_not_independently_verified",
                     "used_as_nodata_mask": False,
                 },
                 "geometry": {
@@ -889,15 +975,26 @@ def process_airsat05(
             "have not been established for this product.",
             "The scientific COG preserves source raster pixel values "
             "and does not apply additional radiometric calibration.",
-            "Zero-valued pixels are retained in the scientific product. "
-            "The separate map COG uses an internal display mask that "
-            "treats zero-valued pixels as transparent; this is not a "
-            "scientific NoData assignment."
+            "Zero-valued pixels are retained unchanged in the scientific "
+            "product. The separate map COG uses an image-derived display "
+            "mask that marks only zero-valued runs connected to the left "
+            "or right raster boundary as transparent. Internal zero values "
+            "remain valid; this is not a scientific NoData assignment."
         ],
         "footprint_information": {
             "raster_extent_available": True,
+            "raster_extent_definition": "geotiff_axis_aligned_bounds",
             "vendor_scene_footprint_available": True,
-            "boundary_validation": "quantitatively_compared",
+            "vendor_scene_footprint_provenance": (
+                "AIRSAT-05 XML corner coordinates; candidate geometry "
+                "not independently verified"
+            ),
+            "boundary_validation": (
+                "compared_with_raster_extent_not_independently_verified"
+            ),
+            "geometries_represent_different_definitions": True,
+            "provisional_display_geometry": "vendor_scene_footprint",
+            "conservative_spatial_search_geometry": "raster_extent",
             "used_as_nodata_mask": False,
         },
         "scientific_interpretation": {
@@ -913,17 +1010,27 @@ def process_airsat05(
                 "Terrain correction has not been applied."
             ),
             "zero_values": (
-                "Preserved unchanged in the scientific COG. Vendor "
-                "confirms zero-valued pixels are background outside "
-                "valid imaging coverage. The separate map COG uses "
-                "an internal mask to mark these pixels invalid for "
-                "display; no scientific NoData is assigned."
+                "All zero-valued pixels are preserved unchanged in the "
+                "scientific COG. Peripheral zero-filled background is "
+                "classified using runs connected to the left or right "
+                "raster boundary. Internal zero values remain valid. "
+                "This image-derived display classification is not an "
+                "independent vendor pixel mask or scientific NoData assignment."
             ),
             "footprint": (
-                "Raster extent and vendor scene footprint are retained "
-                "separately and quantitatively compared. Comparison "
-                "metrics are recorded in footprint.geojson; no "
-                "arbitrary pass/fail threshold is applied."
+                "The GeoTIFF axis-aligned raster bounds and the rotated "
+                "scene-corner polygon extracted from the AIRSAT-05 XML "
+                "are retained as separate geometries. The XML-derived "
+                "polygon is a candidate scene outline and has not been "
+                "independently verified with the vendor. Their geometric "
+                "comparison metrics are recorded in footprint.geojson. "
+                "The geometries describe different spatial definitions; "
+                "their comparison is not an independent accuracy "
+                "validation. The XML-derived polygon is provisional for "
+                "display, while the raster extent is retained as the "
+                "conservative spatial-search envelope pending vendor "
+                "confirmation. Neither geometry is used to mask "
+                "scientific pixels."
             ),
             "display_values": (
                 "RGB JPEG previews use a display-only percentile "
@@ -932,9 +1039,12 @@ def process_airsat05(
             ),
             "map_cog": (
                 "The separate map COG preserves SAR DN values and uses "
-                "an internal TIFF mask to mark vendor-confirmed "
-                "zero-valued background pixels invalid for display. "
-                "This is not a scientific NoData assignment."
+                "an internal TIFF validity mask. Only zero-valued runs "
+                "connected to the left or right raster boundary are "
+                "marked invalid for display; internal zero values remain "
+                "valid. This is an image-derived display classification, "
+                "not an independent vendor pixel mask or scientific "
+                "NoData assignment."
             ),
         },
     }
