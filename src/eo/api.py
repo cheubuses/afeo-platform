@@ -1,4 +1,5 @@
 """Reusable multi-product entry point for the EO processing pipeline."""
+import os
 from eo.registry import get_source_config
 from datetime import date
 import json
@@ -12,8 +13,10 @@ from odc.stac import configure_s3_access
 from eo.pipeline import run_eo_pipeline
 from eo.stac import connect_to_catalog
 from eo.sentinel2 import search_sentinel2, select_best_scene
-
-
+from eo.storage.sentinel_gcs import (
+    SentinelGCSExportError,
+    export_sentinel_request_to_gcs,
+)
 
 def _validate_request(
     aoi,
@@ -172,7 +175,7 @@ def _portable_product_results(product_results, request_dir):
                         Path(request_dir).resolve()
                     ).as_posix()
                 except (OSError, ValueError):
-                    return Path(value).name
+                    return value
             return value.replace(str(Path(request_dir).resolve()), ".")
         return value
 
@@ -345,10 +348,38 @@ def run_processing(
                     "requested_products": normalized_products,
                 },
             )
+            required_outputs = {
+                "product raster": result.get("product_path"),
+                "product metadata": result.get("metadata_path"),
+                "tile manifest": result.get("manifest_path"),
+            }
+
+            for description, output_path in required_outputs.items():
+                if not output_path:
+                    raise RuntimeError(
+                        f"Required {description} path was not returned "
+                        f"for {product}."
+                    )
+
+                output_path = Path(output_path)
+
+                if not output_path.is_file():
+                    raise RuntimeError(
+                        f"Required {description} is missing for {product}: "
+                        f"{output_path}"
+                    )
+
+                if output_path.stat().st_size == 0:
+                    raise RuntimeError(
+                        f"Required {description} is empty for {product}: "
+                        f"{output_path}"
+                    )
+
             product_results[product] = {
                 "status": "completed",
                 **result,
             }
+
 
         
         except Exception as exc:
@@ -459,9 +490,35 @@ def run_processing(
         "errors": _portable_request_metadata(errors, request_output_dir),
     }
 
+
     request_metadata_path.write_text(
         json.dumps(request_metadata, indent=2),
         encoding="utf-8",
     )
+
+    # Export Sentinel-2 deliverables when a GCS bucket is configured.
+    gcs_bucket = os.getenv("AFROSAT_GCS_BUCKET")
+    gcs_prefix = os.getenv("AFROSAT_GCS_PREFIX", "imagery/sentinel")
+
+    if source == "sentinel2" and gcs_bucket:
+        try:
+            response["gcs_export"] = export_sentinel_request_to_gcs(
+                request_dir=request_output_dir,
+                bucket_name=gcs_bucket,
+                prefix=gcs_prefix,
+            )
+        except Exception as exc:
+            response["gcs_export"] = {
+                "status": "failed",
+                "verified": False,
+                "error": str(exc),
+            }
+    elif source == "sentinel2":
+        response["gcs_export"] = {
+            "status": "not_configured",
+            "message": (
+                "Set AFROSAT_GCS_BUCKET to enable automatic GCS export."
+            ),
+        }
 
     return response

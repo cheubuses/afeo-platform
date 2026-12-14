@@ -65,19 +65,29 @@ def mock_shared_stac_search(monkeypatch):
     )
 
 
+
 def fake_pipeline_result(kwargs):
-    """Return a predictable, JSON-friendly pipeline result."""
+    """Create predictable files and return a JSON-friendly pipeline result."""
     product = kwargs["process"]
+    product_dir = Path(kwargs["output_dir"])
+    product_dir.mkdir(parents=True, exist_ok=True)
+
+    product_path = product_dir / f"{product.lower()}.tif"
+    metadata_path = product_dir / "metadata.json"
+    manifest_path = product_dir / "tile_manifest.json"
+
+    for path in (product_path, metadata_path, manifest_path):
+        path.write_text("test", encoding="utf-8")
 
     return {
         "status": "completed",
         "run_id": f"run-{product.lower()}",
         "process": product,
         "scene_count": 1,
-        "product_path": f"/tmp/{product.lower()}.tif",
-        "metadata_path": f"/tmp/{product.lower()}_metadata.json",
+        "product_path": str(product_path),
+        "metadata_path": str(metadata_path),
+        "manifest_path": str(manifest_path),
     }
-
 
 def test_invalid_date_is_rejected(valid_request):
     """An invalid date should return a validation error."""
@@ -235,6 +245,108 @@ def test_result_is_json_serializable(valid_request, monkeypatch):
     assert decoded["status"] == "completed"
 
 
+def test_sentinel_gcs_export_runs_when_bucket_is_configured(
+    valid_request, monkeypatch, tmp_path
+):
+    """A configured bucket triggers automatic Sentinel GCS export."""
+    monkeypatch.setenv("AFROSAT_GCS_BUCKET", "test-afrosat-bucket")
+    monkeypatch.setenv("AFROSAT_GCS_PREFIX", "imagery/sentinel-test")
+
+    monkeypatch.setattr(
+        api,
+        "run_eo_pipeline",
+        lambda **kwargs: fake_pipeline_result(kwargs),
+    )
+
+    export_calls = []
+
+    def fake_export(**kwargs):
+        export_calls.append(kwargs)
+        return {
+            "status": "completed",
+            "verified": True,
+            "manifest_uri": "gs://test-afrosat-bucket/test/manifest.json",
+        }
+
+    monkeypatch.setattr(
+        api, "export_sentinel_request_to_gcs", fake_export
+    )
+
+    result = run_processing(
+        **valid_request,
+        output_dir=tmp_path,
+    )
+
+    assert result["status"] == "completed"
+    assert result["gcs_export"]["status"] == "completed"
+    assert result["gcs_export"]["verified"] is True
+
+    assert len(export_calls) == 1
+    assert export_calls[0]["bucket_name"] == "test-afrosat-bucket"
+    assert export_calls[0]["prefix"] == "imagery/sentinel-test"
+    assert export_calls[0]["request_dir"].is_dir()
+
+
+def test_sentinel_gcs_export_not_configured(
+    valid_request, monkeypatch, tmp_path
+):
+    """Without a configured bucket, no GCS export is attempted."""
+    monkeypatch.delenv("AFROSAT_GCS_BUCKET", raising=False)
+
+    monkeypatch.setattr(
+        api,
+        "run_eo_pipeline",
+        lambda **kwargs: fake_pipeline_result(kwargs),
+    )
+
+    def unexpected_export(**kwargs):
+        raise AssertionError("GCS exporter must not be called")
+
+    monkeypatch.setattr(
+        api, "export_sentinel_request_to_gcs", unexpected_export
+    )
+
+    result = run_processing(
+        **valid_request,
+        output_dir=tmp_path,
+    )
+
+    assert result["status"] == "completed"
+    assert result["gcs_export"]["status"] == "not_configured"
+
+
+def test_sentinel_gcs_export_failure_preserves_local_success(
+    valid_request, monkeypatch, tmp_path
+):
+    """A GCS failure must not turn successful local processing into failure."""
+    monkeypatch.setenv("AFROSAT_GCS_BUCKET", "test-afrosat-bucket")
+
+    monkeypatch.setattr(
+        api,
+        "run_eo_pipeline",
+        lambda **kwargs: fake_pipeline_result(kwargs),
+    )
+
+    def failing_export(**kwargs):
+        raise RuntimeError("Simulated GCS connection failure")
+
+    monkeypatch.setattr(
+        api, "export_sentinel_request_to_gcs", failing_export
+    )
+
+    result = run_processing(
+        **valid_request,
+        output_dir=tmp_path,
+    )
+
+    assert result["status"] == "completed"
+    assert result["completed_products"] == 1
+    assert result["gcs_export"]["status"] == "failed"
+    assert result["gcs_export"]["verified"] is False
+    assert "Simulated GCS connection failure" in (
+        result["gcs_export"]["error"]
+    )
+
 @pytest.mark.parametrize(
     ("message", "expected_code"),
     [
@@ -300,20 +412,28 @@ def test_multi_product_request_creates_labelled_folders_and_metadata(
     """A request groups products under one dated request folder."""
     pipeline_calls = []
 
+
     def fake_pipeline(**kwargs):
         product_dir = kwargs["output_dir"]
         product_dir.mkdir(parents=True, exist_ok=True)
         pipeline_calls.append(kwargs)
 
+        product = kwargs["process"].lower()
+        product_path = product_dir / f"{product}.tif"
+        metadata_path = product_dir / "metadata.json"
+        manifest_path = product_dir / "tile_manifest.json"
+
+        for path in (product_path, metadata_path, manifest_path):
+            path.write_text("test", encoding="utf-8")
+
         return {
             "status": "completed",
-            "run_id": f"run-{kwargs['process'].lower()}",
+            "run_id": f"run-{product}",
             "process": kwargs["process"],
             "scene_count": 1,
-            "product_path": str(
-                product_dir / f"{kwargs['process'].lower()}.tif"
-            ),
-            "metadata_path": str(product_dir / "metadata.json"),
+            "product_path": str(product_path),
+            "metadata_path": str(metadata_path),
+            "manifest_path": str(manifest_path),
         }
 
     monkeypatch.setattr(api, "run_eo_pipeline", fake_pipeline)
@@ -365,6 +485,16 @@ def test_request_metadata_uses_relative_product_paths(
     def fake_pipeline(**call_kwargs):
         product_dir = call_kwargs["output_dir"]
         product_dir.mkdir(parents=True, exist_ok=True)
+
+        for filename in (
+            "ndwi.tif",
+            "metadata.json",
+            "tile_manifest.json",
+            "valid_observation_count.tif",
+            "ndwi_preview.png",
+        ):
+            (product_dir / filename).write_text("test", encoding="utf-8")
+
         return {
             "status": "completed",
             "run_id": "run-ndwi",

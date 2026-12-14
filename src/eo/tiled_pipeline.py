@@ -937,8 +937,6 @@ def process_tiled_aoi(
 
     # Generate display previews from the final exported COG.
     # Preview failures must not invalidate an otherwise successful product.
-        # Generate display previews from the final exported COG.
-    # Preview failures must not invalidate an otherwise successful product.
     preview_paths = {}
     preview_error = None
     preview_file = None
@@ -1050,13 +1048,65 @@ def process_tiled_aoi(
     metadata["processing"]["workers"] = max_workers
     metadata["processing"]["elapsed_seconds"] = round(elapsed, 3)
 
-    metadata_file = save_metadata(metadata, output_dir / "metadata.json")
+    # Record preview generation separately from scientific product success.
+    metadata["processing"]["preview"] = {
+        "status": "completed" if preview_file is not None else "failed",
+        "path": (
+            _portable_path(preview_file, project_root)
+            if preview_file is not None
+            else None
+        ),
+        "error": preview_error,
+        "required_for_product_success": False,
+    }
 
+    metadata_file = save_metadata(
+        metadata,
+        output_dir / "metadata.json",
+    )
+
+    # Verify required scientific deliverables before completing the manifest.
+    required_outputs = {
+        "product raster": output_file,
+        "product metadata": metadata_file,
+    }
+
+    if valid_count_file is not None:
+        required_outputs["valid-observation-count raster"] = (
+            valid_count_file
+        )
+
+    for description, path in required_outputs.items():
+        path = Path(path)
+
+        if not path.is_file():
+            raise RuntimeError(
+                f"Required {description} was not created: {path}"
+            )
+
+        if path.stat().st_size == 0:
+            raise RuntimeError(
+                f"Required {description} is empty: {path}"
+            )
+
+    # Mark the manifest completed only after required outputs are verified.
     _write_manifest(
-    manifest_file, header, records, "completed",
-    project_root=project_root,
-)
+        manifest_file,
+        header,
+        records,
+        "completed",
+        project_root=project_root,
+    )
 
+    if not Path(manifest_file).is_file():
+        raise RuntimeError(
+            f"Tile manifest was not created: {manifest_file}"
+        )
+
+    if Path(manifest_file).stat().st_size == 0:
+        raise RuntimeError(
+            f"Tile manifest is empty: {manifest_file}"
+        )
 
     if not keep_tiles:
         # Remove intermediate tile files but preserve the final manifest.
@@ -1068,7 +1118,6 @@ def process_tiled_aoi(
                 shutil.rmtree(path, ignore_errors=True)
             else:
                 path.unlink(missing_ok=True)
-
 
     print("\nTILED PROCESSING COMPLETED")
     print("Product:", process)
