@@ -172,11 +172,15 @@ def _upload_and_verify(
     timeout: int,
 ) -> dict[str, Any]:
     from google.api_core.exceptions import PreconditionFailed
+    from google.cloud.storage.retry import DEFAULT_RETRY
 
     local_size = local_path.stat().st_size
     local_crc32c = _crc32c(local_path)
 
     blob = bucket.blob(object_name)
+    # Use manageable resumable-upload chunks for large SAR assets.
+    blob.chunk_size = 8 * 1024 * 1024
+
     content_type = (
         mimetypes.guess_type(local_path.name)[0]
         or "application/octet-stream"
@@ -189,6 +193,7 @@ def _upload_and_verify(
             checksum="crc32c",
             if_generation_match=0,
             timeout=timeout,
+            retry=DEFAULT_RETRY.with_deadline(timeout),
         )
     except PreconditionFailed:
         # Safe retry: accept an existing object only if its

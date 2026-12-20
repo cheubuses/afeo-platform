@@ -29,6 +29,10 @@ class FakeBlob:
         self.generation = None
 
     def upload_from_filename(self, filename, **kwargs):
+        self.bucket.upload_kwargs[self.name] = kwargs.copy()
+        self.bucket.chunk_sizes[self.name] = getattr(
+            self, "chunk_size", None
+        )
         if self.name in self.bucket.objects:
             raise PreconditionFailed("Object already exists")
 
@@ -62,6 +66,8 @@ class FakeBucket:
         self.objects = {}
         self.generations = {}
         self.upload_order = []
+        self.upload_kwargs = {}
+        self.chunk_sizes = {}
 
     def blob(self, name):
         return FakeBlob(self, name)
@@ -429,3 +435,29 @@ def test_gcs_export_recovers_after_partial_upload_failure(
             f"imagery/airsat/AS05_006596/2026-10-28/{asset_path}"
             in bucket.objects
         )
+
+
+def test_gcs_export_uses_resumable_chunks_and_extended_retry(
+    product_directory,
+):
+    client = FakeClient()
+    timeout = 600
+
+    export_product_to_gcs(
+        product_directory,
+        bucket_name="afrosat-test-bucket",
+        client=client,
+        timeout=timeout,
+    )
+
+    bucket = client.fake_bucket
+    expected_chunk_size = 8 * 1024 * 1024
+
+    assert len(bucket.upload_kwargs) == len(REQUIRED_ASSETS)
+
+    for object_name, kwargs in bucket.upload_kwargs.items():
+        assert kwargs["timeout"] == timeout
+        assert kwargs["retry"].deadline == timeout
+        assert kwargs["if_generation_match"] == 0
+        assert kwargs["checksum"] == "crc32c"
+        assert bucket.chunk_sizes[object_name] == expected_chunk_size

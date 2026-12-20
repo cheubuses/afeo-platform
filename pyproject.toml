@@ -23,6 +23,7 @@ dependencies = [
     "pyproj",
     "requests",
     "Pillow",
+    "reportlab>=5.1.3",
     "rio-cogeo==5.4.2",
     "fastapi",
     "uvicorn",

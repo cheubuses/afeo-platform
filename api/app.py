@@ -1,9 +1,12 @@
 """FastAPI interface for the AFROSAT EO processing pipeline."""
 
 import sys
+import json
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
+from fastapi.responses import FileResponse
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -57,6 +60,64 @@ app.mount(
     StaticFiles(directory=str(OUTPUTS_DIR)),
     name="outputs",
 )
+
+
+def _find_sentinel_report(request_id: str) -> Path:
+    """Find and verify a Sentinel report using its full request ID."""
+
+    if not re.fullmatch(r"[a-fA-F0-9]{32}", request_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid request ID.",
+        )
+
+    matches = list(OUTPUTS_DIR.glob(f"*_request-{request_id[:8]}"))
+
+    for request_dir in matches:
+        request_dir = request_dir.resolve()
+
+        try:
+            request_dir.relative_to(OUTPUTS_DIR.resolve())
+        except ValueError:
+            continue
+
+        request_metadata_path = request_dir / "request_metadata.json"
+        report_metadata_path = (
+            request_dir / "report" / "report_metadata.json"
+        )
+        report_path = request_dir / "report" / "analysis_report.pdf"
+
+        if not all(
+            path.is_file()
+            for path in (
+                request_metadata_path,
+                report_metadata_path,
+                report_path,
+            )
+        ):
+            continue
+
+        with request_metadata_path.open(encoding="utf-8") as file:
+            request_metadata = json.load(file)
+
+        with report_metadata_path.open(encoding="utf-8") as file:
+            report_metadata = json.load(file)
+
+        if request_metadata.get("request_id") != request_id:
+            continue
+
+        if report_metadata.get("request_id") != request_id:
+            continue
+
+        if report_metadata.get("status") != "completed":
+            continue
+
+        return report_path
+
+    raise HTTPException(
+        status_code=404,
+        detail="Completed analysis report not found for this request.",
+    )
 
 
 def _output_url(path):
@@ -352,11 +413,22 @@ async def process(request: EOProcessRequest):
         ):
             raise HTTPException(status_code=422, detail=result)
 
-        # Preserve a simple single-product alias while retaining the common
+          # Preserve a simple single-product alias while retaining the common
         # products dictionary for frontend code that handles either request.
         if request.products is None:
             result["process"] = str(request.process).strip().upper()
-        return _add_frontend_links(result)
+
+        result = _add_frontend_links(result)
+
+        if (
+            result.get("report", {}).get("status") == "completed"
+            and result.get("request_id")
+        ):
+            result["report"]["download_url"] = (
+                f"/reports/{result['request_id']}"
+            )
+
+        return result
 
     except HTTPException:
         raise
@@ -364,14 +436,10 @@ async def process(request: EOProcessRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    
+
+
 @app.post("/process/airsat", tags=["AIRSAT SAR"])
 async def process_airsat(request: AirsatProcessRequest):
-    """
-    Inspect, validate or process AIRSAT-05 SAR imagery.
-
-    AIRSAT-05 processing is independent of the Sentinel-2 STAC workflow.
-    """
 
     # Preserve the existing inspect/validate behavior when operation
     # is omitted from older requests.
@@ -546,3 +614,15 @@ async def process_airsat(request: AirsatProcessRequest):
             status_code=422,
             detail=str(exc),
         ) from exc
+
+@app.get("/reports/{request_id}", tags=["Sentinel-2"])
+def download_sentinel_report(request_id: str):
+    """Download the completed Sentinel-2 analysis report."""
+
+    report_path = _find_sentinel_report(request_id)
+
+    return FileResponse(
+        path=report_path,
+        media_type="application/pdf",
+        filename="AFROSAT_Sentinel2_Analysis_Report.pdf",
+    )

@@ -3,6 +3,8 @@ import os
 from eo.registry import get_source_config
 from datetime import date
 import json
+import re
+from fastapi.responses import FileResponse
 from math import isfinite
 from pathlib import Path
 from uuid import uuid4
@@ -381,7 +383,7 @@ def run_processing(
             }
 
 
-        
+
         except Exception as exc:
             message = str(exc)
 
@@ -495,6 +497,60 @@ def run_processing(
         json.dumps(request_metadata, indent=2),
         encoding="utf-8",
     )
+
+        # Generate the Sentinel-2 analysis report after successful processing.
+    if source == "sentinel2":
+        required_report_products = {"NDVI", "NDWI", "RGB"}
+        requested_products = {
+            str(product).upper()
+            for product in request_metadata.get("requested_products", [])
+        }
+
+        if request_metadata.get("status") != "completed":
+            report_result = {
+                "status": "not_generated",
+                "message": (
+                    "The analysis report requires a fully completed request."
+                ),
+            }
+
+        elif not required_report_products.issubset(requested_products):
+            report_result = {
+                "status": "not_generated",
+                "message": (
+                    "The initial report requires NDVI, NDWI and RGB."
+                ),
+            }
+
+        else:
+            try:
+                from eo.reporting.sentinel_report import generate_report
+
+                report_path = generate_report(request_output_dir)
+
+                report_result = {
+                    "status": "completed",
+                    "report_path": str(report_path),
+                    "relative_path": str(
+                        report_path.relative_to(request_output_dir)
+                    ),
+                }
+
+            except Exception as exc:
+                report_result = {
+                    "status": "failed",
+                    "error": str(exc),
+                }
+
+        response["report"] = report_result
+        request_metadata["report"] = report_result
+
+        # Save the report status and location in request metadata.
+        request_metadata_path.write_text(
+            json.dumps(request_metadata, indent=2),
+            encoding="utf-8",
+        )
+
 
     # Export Sentinel-2 deliverables when a GCS bucket is configured.
     gcs_bucket = os.getenv("AFROSAT_GCS_BUCKET")
