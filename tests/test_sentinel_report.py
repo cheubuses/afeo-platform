@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
+from rasterio.warp import transform_geom
 
 from eo.reporting.sentinel_report import (
     create_observation_chart,
@@ -43,16 +44,23 @@ def create_request(tmp_path):
     request_dir = tmp_path / "request"
     request_dir.mkdir()
 
-    aoi = {
+        # AOI covers the top-left 2 x 2 pixels of the synthetic raster.
+    aoi_utm = {
         "type": "Polygon",
         "coordinates": [[
-            [36.0, 2.0],
-            [36.1, 2.0],
-            [36.1, 2.1],
-            [36.0, 2.1],
-            [36.0, 2.0],
+            [500000, 1000000],
+            [500020, 1000000],
+            [500020, 999980],
+            [500000, 999980],
+            [500000, 1000000],
         ]],
     }
+
+    aoi = transform_geom(
+        "EPSG:32636",
+        "EPSG:4326",
+        aoi_utm,
+    )
 
     footprint = {
         "type": "Polygon",
@@ -206,7 +214,7 @@ def test_generate_report_creates_pdf_and_metadata(tmp_path):
     assert pdf_path.stat().st_size > 0
     assert metadata["status"] == "completed"
     assert metadata["products_included"] == ["NDVI", "NDWI", "RGB"]
-    assert metadata["statistics"]["NDVI"][0]["valid_pixels"] == 15
+    assert metadata["statistics"]["NDVI"][0]["valid_pixels"] == 4
 
 
 def test_missing_request_metadata_raises(tmp_path):
@@ -225,15 +233,24 @@ def test_incomplete_request_is_rejected(tmp_path):
         generate_report(request_dir)
 
 
-def test_missing_required_product_is_rejected(tmp_path):
+def test_generate_report_supports_ndvi_only(tmp_path):
     request_dir = create_request(tmp_path)
     request_path = request_dir / "request_metadata.json"
+
     request = json.loads(request_path.read_text())
+    del request["products"]["NDWI"]
     del request["products"]["RGB"]
     write_json(request_path, request)
 
-    with pytest.raises(ValueError, match="requires NDVI"):
-        generate_report(request_dir)
+    pdf_path = generate_report(request_dir)
+
+    metadata = json.loads(
+        (request_dir / "report" / "report_metadata.json").read_text()
+    )
+
+    assert pdf_path.is_file()
+    assert metadata["products_included"] == ["NDVI"]
+    assert metadata["observation_count_product"] == "NDVI"
 
 
 def test_missing_product_file_is_rejected(tmp_path):
@@ -245,13 +262,20 @@ def test_missing_product_file_is_rejected(tmp_path):
         generate_report(request_dir)
 
 
-def test_missing_observation_count_raster_is_rejected(tmp_path):
+def test_report_succeeds_without_observation_count_raster(tmp_path):
     request_dir = create_request(tmp_path)
+
     count_path = request_dir / "NDVI" / "valid_observation_count.tif"
     count_path.unlink()
 
-    with pytest.raises(FileNotFoundError):
-        generate_report(request_dir)
+    pdf_path = generate_report(request_dir)
+
+    metadata = json.loads(
+        (request_dir / "report" / "report_metadata.json").read_text()
+    )
+
+    assert pdf_path.is_file()
+    assert metadata["observation_count_summary"] is None
 
 
 def test_observation_count_distribution(tmp_path):

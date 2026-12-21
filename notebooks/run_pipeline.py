@@ -4,9 +4,11 @@
 # -> RGB / indices -> COG + preview + metadata
 # ============================================================
 
+import json
 import math
 import sys
-from datetime import date, timedelta
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import matplotlib
@@ -16,6 +18,7 @@ matplotlib.use("Agg")  # headless-safe backend
 import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
+from eo.reporting.sentinel_report import generate_report
 from rasterio.enums import Resampling
 from shapely.geometry import box
 from odc.stac import configure_s3_access
@@ -466,6 +469,17 @@ def main():
 
     # ---- Tiled processing ---------------------------------------
     print("\nStarting tiled Sentinel-2 processing...")
+    # ---- Create a unique output directory for this request ----
+    request_id = (
+        f"{start_date}_{end_date}_{process.lower()}_"
+        f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}_"
+        f"{uuid.uuid4().hex[:8]}"
+    )
+
+    request_dir = OUTPUT_DIR / "requests" / request_id
+    request_dir.mkdir(parents=True, exist_ok=False)
+
+    print(f"Request folder: {request_dir}")
 
     result = process_tiled_aoi(
         items=items,
@@ -476,7 +490,7 @@ def main():
         end_date=end_date,
         cloud_cover_threshold=cloud_cover,
         reference_item=best_item,
-        output_dir=OUTPUT_DIR,
+        output_dir=request_dir,
         project_root=PROJECT_ROOT,
         input_parameters=input_parameters,
         tile_size_m=tile_size_m,
@@ -484,23 +498,91 @@ def main():
         scl_retained_classes=scl_retained_classes,
     )
 
-    # ---- Preview from the final COG -----------------------------
-    preview_file = OUTPUT_DIR / PREVIEW_NAMES[process]
-    save_preview(result["output_file"], process, preview_file)
+    # ---- Prepare request metadata for reporting ----------------
+    product_record = {
+        "status": "completed",
+        "product_path": result["output_file"].relative_to(
+            request_dir
+        ).as_posix(),
+        "metadata_path": result["metadata_file"].relative_to(
+            request_dir
+        ).as_posix(),
+        "processing_mode": result["processing_mode"],
+        "tile_count": result["tile_count"],
+    }
 
-    # ---- Summary -------------------------------------------------
+    if result["preview_file"] is not None:
+        product_record["preview_path"] = (
+            result["preview_file"]
+            .relative_to(request_dir)
+            .as_posix()
+        )
+
+    if result["valid_count_file"] is not None:
+        product_record["valid_count_path"] = (
+            result["valid_count_file"]
+            .relative_to(request_dir)
+            .as_posix()
+        )
+
+    request_metadata = {
+        "request_id": request_id,
+        "status": "completed",
+        "start_date": str(start_date),
+        "end_date": str(end_date),
+        "products": {
+            process: product_record
+        },
+    }
+
+    request_metadata_file = request_dir / "request_metadata.json"
+
+    request_metadata_file.write_text(
+        json.dumps(request_metadata, indent=2),
+        encoding="utf-8",
+    )
+
+    # ---- Generate PDF report -----------------------------------
+    report_file = request_dir / "report" / "analysis_report.pdf"
+
+    if process in {"RGB", "NDVI", "NDWI"}:
+        try:
+            generate_report(request_dir)
+
+            if report_file.is_file():
+                print(f"PDF report: {report_file}")
+            else:
+                print(
+                    "WARNING: Report generation returned, "
+                    "but the PDF was not found."
+                )
+
+        except Exception as exc:
+            print(
+                f"WARNING: Product processing succeeded, "
+                f"but PDF generation failed: {type(exc).__name__}: {exc}"
+            )
+    else:
+        print(
+            f"PDF report is not yet supported for {process}. "
+            "The product and request metadata were saved."
+        )
+
+    # ---- Summary ------------------------------------------------
     print("\n==========================================")
     print("       PROCESSING COMPLETED")
     print("==========================================")
-    print(f"Product:     {process}")
-    print(f"Composite:   {composite_method}")
-    print(f"Tile count:  {result['tile_count']}")
-    print(f"COG:         {result['output_file']}")
-    print(f"Valid count: {result['valid_count_file']}")
-    print(f"Preview:     {preview_file}")
-    print(f"Metadata:    {result['metadata_file']}")
-    print(f"Manifest:    {result['manifest_file']}")
-    print(f"Elapsed:     {result['elapsed_seconds']:.2f} seconds")
+    print(f"Product:        {process}")
+    print(f"Composite:      {composite_method}")
+    print(f"Tile count:     {result['tile_count']}")
+    print(f"Request folder: {request_dir}")
+    print(f"COG:            {result['output_file']}")
+    print(f"Valid count:    {result['valid_count_file']}")
+    print(f"Preview:        {result['preview_file']}")
+    print(f"Metadata:       {result['metadata_file']}")
+    print(f"Manifest:       {result['manifest_file']}")
+    print(f"Request info:   {request_metadata_file}")
+    print(f"Elapsed:        {result['elapsed_seconds']:.2f} seconds")
     print("==========================================")
 
 

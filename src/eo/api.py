@@ -498,9 +498,9 @@ def run_processing(
         encoding="utf-8",
     )
 
-        # Generate the Sentinel-2 analysis report after successful processing.
+    # Generate the Sentinel-2 analysis report after successful processing.
     if source == "sentinel2":
-        required_report_products = {"NDVI", "NDWI", "RGB"}
+        supported_report_products = {"NDVI", "NDWI", "RGB"}
         requested_products = {
             str(product).upper()
             for product in request_metadata.get("requested_products", [])
@@ -514,11 +514,12 @@ def run_processing(
                 ),
             }
 
-        elif not required_report_products.issubset(requested_products):
+        elif not supported_report_products.intersection(requested_products):
             report_result = {
                 "status": "not_generated",
                 "message": (
-                    "The initial report requires NDVI, NDWI and RGB."
+                    "No supported report products were requested. "
+                    "Currently supported: NDVI, NDWI and RGB."
                 ),
             }
 

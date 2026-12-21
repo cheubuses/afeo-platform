@@ -78,6 +78,7 @@ The platform searches for scenes once per multi-product request and reuses the s
 
 Sentinel-2 Level-2A surface reflectance values require appropriate scale and offset handling.
 
+
 The implementation uses STAC raster metadata and the applicable BOA offset information. Reflectance scaling must be applied consistently: offsets must neither be omitted when required nor applied twice.
 
 The index calculations expect appropriately scaled reflectance inputs. They do not perform a second scaling operation.
